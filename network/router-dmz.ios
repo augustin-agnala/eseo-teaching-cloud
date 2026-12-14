@@ -1,0 +1,205 @@
+! Config Sur Le Routeur Routeur-DMZ
+
+
+! Passer en mode d'accès privilégié
+	enable
+
+! Passer en mode d'accès global
+	configure terminal
+
+! Configuration de base et accès SSH
+	hostname Routeur-DMZ
+	ip domain-name lab.example
+	crypto key generate rsa modulus 2048
+	ip ssh version 2
+	ip ssh time-out 60
+	ip ssh authentication-retries 3
+	enable secret <a-remplir>
+	username admin secret <a-remplir>
+	line vty 0 15
+	transport input ssh
+	login local
+	exit
+
+! Configuration interface vers le firewall
+	int g0/1
+	ip add 10.20.50.1 255.255.255.248
+	no shutdown
+	exit
+	
+! Configuration des sous-interfaces VLAN
+! Pour le VLAN-WEB
+	interface gigabitEthernet 0/0.10
+	encapsulation dot1Q 10
+	ip address 10.20.0.1 255.255.255.192
+	no shutdown
+	exit
+	
+! Pour le VLAN-DATABASE
+	interface gigabitEthernet 0/0.20
+	encapsulation dot1Q 20
+	ip address 10.20.10.1 255.255.255.192
+	no shutdown
+	exit
+	
+! Pour le VLAN-ADMIN	
+	interface gigabitEthernet 0/0.30
+	encapsulation dot1Q 30
+	ip address 10.20.20.1 255.255.255.192
+	no shutdown
+	exit
+	
+! Pour le VLAN-UsersVms	
+	interface gigabitEthernet 0/0.40
+	encapsulation dot1Q 40
+	ip address 10.20.32.1 255.255.252.0
+	no shutdown
+	exit	
+
+! Activer l'interface physique g0/0	
+	interface gigabitEthernet 0/0
+	no shutdown
+	exit
+	
+! Config du DHCP avec le serveur DNS local de notre projet avec le fowarding activé vers le DNS de l'école.
+
+! Exclusion des adresses réservées dans chaque sous-réseau
+	ip dhcp excluded-address 10.20.0.1 10.20.0.40
+	ip dhcp excluded-address 10.20.10.1 10.20.10.40
+	ip dhcp excluded-address 10.20.20.1 10.20.20.40
+	ip dhcp excluded-address 10.20.32.1 10.20.33.254
+
+! Configuration du pool DHCP pour VLAN-WEB
+	ip dhcp pool VLAN-WEB
+	network 10.20.0.0 255.255.255.192
+	default-router 10.20.0.1
+	domain-name tpaas.lab.example
+	dns-server 10.20.20.5
+	exit
+
+! Configuration du pool DHCP pour VLAN-DATABASE
+	ip dhcp pool VLAN-DATABASE
+	network 10.20.10.0 255.255.255.192
+	default-router 10.20.10.1
+	domain-name tpaas.lab.example
+	dns-server 10.20.20.5
+	exit
+
+! Configuration du pool DHCP pour VLAN-ADMIN
+	ip dhcp pool VLAN-ADMIN
+	network 10.20.20.0 255.255.255.192
+	default-router 10.20.20.1
+	domain-name tpaas.lab.example
+	dns-server 10.20.20.5 
+	exit
+
+! Configuration du pool DHCP pour VLAN-UsersVms
+	ip dhcp pool VLAN-UsersVms
+	network 10.20.32.0 255.255.252.0
+	default-router 10.20.32.1
+	domain-name tpaas.lab.example
+	dns-server 10.20.20.5
+	exit
+
+
+! Route par défaut vers le firewall pour la communication vers Internet et la salle de TP
+	ip route 0.0.0.0 0.0.0.0 10.20.50.3
+	
+! Configuration SNMP sur le routeur DMZ à tester avec snmpwalk -v2c -c <communaute-snmp> 10.20.50.1
+
+	snmp-server community <communaute-snmp> RO
+	snmp-server location DMZ-Router
+	snmp-server enable traps
+	snmp-server host 10.20.20.7 version 2c <communaute-snmp>
+
+
+
+
+
+! Règle 1: VLAN Admin vers TOUS, Accès complet
+	ip access-list extended ACL_ADMIN
+ 	permit ip 10.20.20.0 0.0.0.63 any
+	exit
+	interface GigabitEthernet0/0.30
+ 	ip access-group ACL_ADMIN in
+	exit
+
+! Règle 2: Autoriser le trafic Web ↔ Base de données
+	ip access-list extended ACL_WEB_DB
+	permit icmp 10.20.0.0 0.0.3.255 10.20.10.0 0.0.0.63
+  	!permit icmp 10.20.10.0 0.0.0.63 10.20.0.0 0.0.3.255
+ 	permit tcp 10.20.0.0 0.0.3.255 10.20.10.0 0.0.0.63 eq 3306
+	permit tcp 10.20.0.0 0.0.3.255 any eq 80
+! Permet les requêtes sortantes vers HTTPS
+	permit tcp 10.20.0.0 0.0.3.255 any eq 443
+	permit tcp any host 10.20.0.13 eq 443         ! Accès externe vers le serveur HTTPS
+ 	permit tcp host 10.20.0.13 any  
+    	permit udp 10.20.0.0 0.0.3.255 host 10.20.20.5 eq 53
+    	permit ip 10.20.0.0 0.0.3.255 host 10.20.50.3
+    	permit udp any eq 68 any eq 67
+	permit tcp 10.20.0.0 0.0.3.255 10.20.10.0 0.0.0.63 eq 7788   ! DRBD
+	permit tcp 10.20.0.0 0.0.3.255 10.20.10.0 0.0.0.63 eq 2224   ! pcsd
+	permit udp 10.20.0.0 0.0.3.255 10.20.10.0 0.0.0.63 eq 5405   ! Corosync
+	permit tcp 10.20.0.0 0.0.3.255 10.20.10.0 0.0.0.63 eq 2049   ! NFS
+	permit udp 10.20.0.0 0.0.3.255 10.20.10.0 0.0.0.63 eq 2049
+	permit tcp 10.20.0.0 0.0.3.255 10.20.10.0 0.0.0.63 eq 20048
+	permit udp 10.20.0.0 0.0.3.255 10.20.10.0 0.0.0.63 eq 20048
+ 	deny ip any any log
+	exit
+	interface GigabitEthernet0/0.10
+ 	ip access-group ACL_WEB_DB in
+	exit
+
+! Règle 3: Empêcher un retour non nécessaire DB → Web
+	ip access-list extended ACL_DB_WEB
+ 	permit icmp 10.20.10.0 0.0.0.63 10.20.0.0 0.0.3.255
+ 	!deny ip 10.20.10.0 0.0.0.63 10.20.0.0 0.0.3.255
+	permit tcp 10.20.10.0 0.0.0.63 10.20.10.0 0.0.0.63 eq 4567
+	permit tcp 10.20.10.0 0.0.0.63 any eq 80
+ 	permit tcp 10.20.10.0 0.0.0.63 any eq 443
+ 	permit udp 10.20.10.0 0.0.0.63 host 10.20.20.5 eq 53
+ 	permit ip 10.20.10.0 0.0.0.63 host 10.20.50.3
+	permit udp any eq 68 any eq 67
+	permit tcp 10.20.10.0 0.0.0.63 10.20.0.0 0.0.3.255 eq 7788
+	permit tcp 10.20.10.0 0.0.0.63 10.20.0.0 0.0.3.255 eq 2224
+	permit udp 10.20.10.0 0.0.0.63 10.20.0.0 0.0.3.255 eq 5405
+	permit tcp 10.20.10.0 0.0.0.63 10.20.0.0 0.0.3.255 eq 2049
+	permit udp 10.20.10.0 0.0.0.63 10.20.0.0 0.0.3.255 eq 2049
+	permit tcp 10.20.10.0 0.0.0.63 10.20.0.0 0.0.3.255 eq 20048
+	permit udp 10.20.10.0 0.0.0.63 10.20.0.0 0.0.3.255 eq 20048
+ 	deny ip any any log
+	exit
+	interface GigabitEthernet0/0.20
+ 	ip access-group ACL_DB_WEB in
+
+! Règle 4: Autorise tout trafic depuis PC4 vers tout le réseau
+	ip access-list extended PC4_ACL
+	permit tcp 10.20.30.0 0.0.0.31 any eq 80
+ 	permit tcp 10.20.30.0 0.0.0.31 any eq 443
+ 	permit udp 10.20.30.0 0.0.0.31 host 10.20.20.5 eq 53
+ 	permit ip 10.20.30.0 0.0.0.31 host 10.20.50.3
+	permit udp any eq 68 any eq 67
+ 	deny ip any any log
+	interface GigabitEthernet0/0.40
+ 	ip access-group PC4_ACL in
+
+! Règle 5: Autorise tout trafic depuis PC5 vers tout le réseau
+	ip access-list extended PC5_ACL
+	permit tcp 10.20.40.0 0.0.0.31 any eq 80
+ 	permit tcp 10.20.40.0 0.0.0.31 any eq 443
+ 	permit udp 10.20.40.0 0.0.0.31 host 10.20.20.5 eq 53
+ 	permit ip 10.20.40.0 0.0.0.31 host 10.20.50.3
+	permit udp any eq 68 any eq 67
+	permit tcp 10.20.40.0 0.0.0.31 host 10.20.50.1 eq 22
+ 	permit tcp 10.20.40.0 0.0.0.31 host 10.20.40.2 eq 22
+ 	deny ip any any log
+	interface GigabitEthernet0/0.50
+	ip access-group PC5_ACL in
+
+
+! Sauvegarde
+	end
+	write memory
+
+
+

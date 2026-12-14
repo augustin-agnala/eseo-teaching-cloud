@@ -1,0 +1,19 @@
+---
+- name: Log début traitement demande
+  ansible.builtin.debug:
+    msg: "Traitement de la demande {{ item.path }}"
+
+- name: Lancer le playbook de déploiement pour la demande
+  ansible.builtin.shell: >
+    ansible-playbook /vagrant/playbooks/deploy_vm.yml
+    -i /vagrant/inventory/hosts.ini
+    --extra-vars "request_file={{ item.path }}"
+    --become
+  register: deploy_result
+  ignore_errors: yes
+
+- name: Déplacer le fichier traité si déploiement OK
+  ansible.builtin.command:
+    cmd: mv "{{ item.path }}" "/var/nfs/processed/"
+  become: true
+  when: deploy_result.rc == 0

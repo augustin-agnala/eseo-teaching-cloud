@@ -1,0 +1,17 @@
+# /etc/mysql/mariadb.conf.d/60-galera.cnf, nœud galera1.
+# Sur galera2 et galera3, adapter wsrep_node_address et wsrep_node_name.
+[galera]
+wsrep_on = ON
+wsrep_provider = /usr/lib/galera/libgalera_smm.so
+wsrep_cluster_name = tpaas_galera
+wsrep_cluster_address = gcomm://10.20.10.30,10.20.10.31,10.20.10.32
+wsrep_node_address = 10.20.10.30
+wsrep_node_name = galera1
+binlog_format = row
+default_storage_engine = InnoDB
+innodb_autoinc_lock_mode = 2
+innodb_force_primary_key = 1
+
+bind-address = 0.0.0.0
+
+log_error = /var/log/mysql/error-galera.log

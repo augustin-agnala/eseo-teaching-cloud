@@ -1,0 +1,23 @@
+---
+- name: Configure web server environment
+  hosts: all
+  become: yes
+
+  vars:
+    php_version: "8.1"
+    app_source_dir: "../app"
+    app_dest_dir: "/var/www/html"
+
+  tasks:
+    # Mise à jour des paquets
+    - name: Update apt package cache
+      apt:
+        update_cache: yes
+        cache_valid_time: 3600
+
+    # Installation des paquets de base
+    - name: Install basic packages
+      apt:
+        name: ['git', 'curl', 'unzip', 'vim', 'htop', 'ansible', 'vagrant']
+        state: present
+

@@ -1,0 +1,75 @@
+---
+- name: Installer et configurer Zabbix Agent
+  hosts: all
+  become: yes
+  vars:
+    zabbix_server_ip: "10.20.20.7"
+    zabbix_hostname: "zabbix-agent1"
+
+  tasks:
+    - name: Mise à jour des paquets existants
+      apt:
+        update_cache: yes
+        upgrade: dist
+
+    - name: Installer les paquets nécessaires
+      apt:
+        name:
+          - wget
+          - pkg-config
+          - gzip
+          - mariadb-server
+          - apache2
+          - php
+          - libapache2-mod-php
+          - php-mysql
+        state: present
+
+    - name: Télécharger le dépôt Zabbix
+      get_url:
+        url: https://repo.zabbix.com/zabbix/7.0/debian/pool/main/z/zabbix-release/zabbix-release_latest_7.0+debian12_all.deb
+        dest: /tmp/zabbix-release_latest.deb
+
+    - name: Installer le dépôt Zabbix
+      apt:
+        deb: /tmp/zabbix-release_latest.deb
+
+    - name: Mettre à jour les paquets après ajout du dépôt
+      apt:
+        update_cache: yes
+
+    - name: Installer Zabbix Agent
+      apt:
+        name: zabbix-agent
+        state: present
+
+    - name: Récupérer l'adresse IP de la machine
+      set_fact:
+        machine_ip: "{{ ansible_default_ipv4.address }}"
+
+    - name: Configurer le fichier zabbix_agentd.conf
+      lineinfile:
+        path: /etc/zabbix/zabbix_agentd.conf
+        regexp: "{{ item.regexp }}"
+        line: "{{ item.line }}"
+        state: present
+      loop:
+        - { regexp: '^Server=',         line: "Server={{ zabbix_server_ip }}" }
+        - { regexp: '^# ListenIP=',     line: "ListenIP=0.0.0.0" }
+        - { regexp: '^ServerActive=',   line: "ServerActive={{ zabbix_server_ip }}" }
+        - { regexp: '^Hostname=',       line: "Hostname={{ machine_ip }}" }
+
+    - name: Redémarrer et activer le service Zabbix Agent
+      systemd:
+        name: zabbix-agent
+        state: restarted
+        enabled: yes
+
+    - name: Vérifier le statut de l'agent Zabbix
+      command: systemctl status zabbix-agent
+      register: zabbix_status
+      changed_when: false
+
+    - name: Afficher le statut du service Zabbix Agent
+      debug:
+        var: zabbix_status.stdout_lines

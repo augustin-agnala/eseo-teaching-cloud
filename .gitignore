@@ -1,0 +1,24 @@
+# Secrets et fichiers locaux
+.env
+*.env
+!.env.example
+**/vars/zabbix.yml
+*.vault.yml
+
+# Vagrant / VirtualBox
+.vagrant/
+*.vdi
+*.vmdk
+*.box
+*.log
+
+# Sauvegardes
+*.sql.gz
+*.sql.enc
+
+# Python, éditeurs
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+*.swp

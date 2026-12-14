@@ -1,0 +1,40 @@
+---
+- name: Setup and install selected services
+  hosts: all
+  become: true
+  gather_facts: no
+
+  vars:
+    package_map:
+      Docker: ['docker.io']
+      Python: ['python3', 'python3-pip']
+      Apache2: ['apache2']
+      MariaDB: ['mariadb-server']
+      PHP: ['php', 'libapache2-mod-php', 'php-mysql', 'php-cli', 'php-mbstring', 'php-zip', 'php-gd', 'php-json', 'php-curl']
+      Tomcat: ['tomcat9']
+      Nginx: ['nginx']
+      OpenSSH: ['openssh-server']
+      Java: ['default-jdk']
+    service_packages: "{{ service_names | map('extract', package_map) | flatten }}"
+
+  tasks:
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+
+    - name: Install basic packages
+      apt:
+        name: ['git', 'curl', 'unzip', 'vim', 'htop', 'ansible', 'vagrant', 'tree']
+        state: present
+
+    - name: Install requested service packages
+      apt:
+        name: "{{ service_packages }}"
+        state: present
+
+    - name: Debug list of packages to install
+      debug:
+        msg: "Packages installés : {{ service_packages }}"
+
+
+- import_playbook: install_zabbix_agent.yml

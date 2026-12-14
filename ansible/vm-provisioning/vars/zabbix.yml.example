@@ -1,0 +1,4 @@
+# Copier en vars/zabbix.yml. Le mot de passe vient d'ansible-vault :
+#   ansible-vault encrypt_string '<a-remplir>' --name vault_zabbix_password
+zabbix_url: "http://zabbix.lab.example"
+zabbix_username: "<a-remplir>"

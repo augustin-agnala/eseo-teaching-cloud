@@ -1,0 +1,26 @@
+// Chaîne HA de la base : portail -> HAProxy -> Galera (adressage fictif)
+digraph chaine_ha_bdd {
+  graph [bgcolor="white", fontname="Inter", fontsize=13, pad=0.3, compound=true, splines=spline];
+  node  [shape=box, style="rounded,filled", fontname="Inter", fontsize=12, color="#334155", fillcolor="#F1F5F9", penwidth=1.1, margin="0.18,0.10"];
+  edge  [color="#475569", penwidth=1.2, arrowsize=0.7, fontname="Inter", fontsize=11, fontcolor="#334155"];
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.6];
+
+  portail [label="Portail PHP\n(VLAN Web)", fillcolor="#DCFCE7"];
+  admin   [label="Administrateur\npage de statistiques :8404"];
+  hap     [label="HAProxy 10.20.10.34\nfrontend TCP :3306, round-robin\ncontrôle toutes les 3 s, retrait après 3 échecs", fillcolor="#E0F2FE"];
+  { rank=same; portail; admin; }
+
+  subgraph cluster_galera {
+    label="Cluster MariaDB Galera : réplication synchrone multi-maître"; labelloc=b; color="#94A3B8"; penwidth=0.8; style="rounded"; fontsize=12;
+    g1 [label="galera1\n10.20.10.30\n(amorçage)", fillcolor="#FEF3C7"];
+    g2 [label="galera2\n10.20.10.31", fillcolor="#FEF3C7"];
+    g3 [label="galera3\n10.20.10.32", fillcolor="#FEF3C7"];
+    { rank=same; g1; g2; g3; }
+    g1 -> g2 [dir=both, style=dashed, arrowsize=0.5];
+    g2 -> g3 [dir=both, style=dashed, arrowsize=0.5];
+  }
+
+  portail -> hap [label=" SQL :3306"];
+  admin -> hap [style=dashed];
+  hap -> g1; hap -> g2; hap -> g3;
+}

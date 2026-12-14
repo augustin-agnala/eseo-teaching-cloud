@@ -1,0 +1,95 @@
+---
+- name: Ajouter un hôte à Zabbix
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - vars/zabbix.yml
+
+  tasks:
+    - name: Obtenir l'ID du template "Linux by Zabbix agent"
+      community.zabbix.zabbix_template_info:
+        server_url: "{{ zabbix_url }}"
+        login_user: "{{ zabbix_username }}"
+        login_password: "{{ vault_zabbix_password }}"
+        filter:
+          host: "Linux by Zabbix agent"
+      register: zabbix_template
+
+    - name: Obtenir l'ID du groupe "Linux servers"
+      community.zabbix.zabbix_group_info:
+        server_url: "{{ zabbix_url }}"
+        login_user: "{{ zabbix_username }}"
+        login_password: "{{ vault_zabbix_password }}"
+        filter:
+          name: "Linux servers"
+      register: zabbix_group
+
+    - name: Créer ou mettre à jour l'hôte Gluster Node
+      community.zabbix.zabbix_host:
+        server_url: "{{ zabbix_url }}"
+        login_user: "{{ zabbix_username }}"
+        login_password: "{{ vault_zabbix_password }}"
+        host_name: "gluster-node1"
+        visible_name: "gluster-node1"
+        interfaces:
+          - type: 1
+            main: 1
+            useip: 1
+            ip: "10.20.20.30"
+            dns: ""
+            port: "10050"
+        groups:
+          - groupid: "{{ zabbix_group.group[0].groupid }}"
+        templates:
+          - templateid: "{{ zabbix_template.templates[0].templateid }}"
+        state: present
+
+    - name: Créer trigger - Espace disque critique
+      community.zabbix.zabbix_trigger:
+        server_url: "{{ zabbix_url }}"
+        login_user: "{{ zabbix_username }}"
+        login_password: "{{ vault_zabbix_password }}"
+        description: "GlusterFS: Espace disque critique sur gluster-node1"
+        expression: "{gluster-node1:vfs.fs.size[/,pfree].last()} < 10"
+        priority: 4
+        status: enabled
+
+    - name: Créer trigger - Utilisation mémoire
+      community.zabbix.zabbix_trigger:
+        server_url: "{{ zabbix_url }}"
+        login_user: "{{ zabbix_username }}"
+        login_password: "{{ vault_zabbix_password }}"
+        description: "GlusterFS: Utilisation mémoire critique sur gluster-node1"
+        expression: "{gluster-node1:vm.memory.util.last()} > 90"
+        priority: 3
+        status: enabled
+
+    - name: Créer trigger - Charge système élevée
+      community.zabbix.zabbix_trigger:
+        server_url: "{{ zabbix_url }}"
+        login_user: "{{ zabbix_username }}"
+        login_password: "{{ vault_zabbix_password }}"
+        description: "GlusterFS: Charge système élevée sur gluster-node1"
+        expression: "{gluster-node1:system.cpu.load[percpu,avg5].last()} > 2"
+        priority: 2
+        status: enabled
+
+    - name: Créer trigger - Service GlusterFS arrêté
+      community.zabbix.zabbix_trigger:
+        server_url: "{{ zabbix_url }}"
+        login_user: "{{ zabbix_username }}"
+        login_password: "{{ vault_zabbix_password }}"
+        description: "GlusterFS: Service glusterd arrêté sur gluster-node1"
+        expression: "{gluster-node1:gluster.service.status.last()} = 0"
+        priority: 5
+        status: enabled
+
+    - name: Créer trigger - Volume GlusterFS en erreur
+      community.zabbix.zabbix_trigger:
+        server_url: "{{ zabbix_url }}"
+        login_user: "{{ zabbix_username }}"
+        login_password: "{{ vault_zabbix_password }}"
+        description: "GlusterFS: Volume en erreur sur gluster-node1"
+        expression: "{gluster-node1:gluster.volume.status.last()} = 0"
+        priority: 4
+        status: enabled

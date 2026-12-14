@@ -1,0 +1,78 @@
+---
+- name: Install and configure Zabbix Server 7.0
+  hosts: zabbix_server
+  become: yes
+  vars:
+    db_password: "{{ vault_zabbix_db_password }}"
+    db_host: "localhost"
+    db_name: "zabbix"
+    db_user: "zabbix"
+
+  tasks:
+    - name: Update system
+      apt:
+        update_cache: yes
+        upgrade: dist
+
+    - name: Install required packages
+      apt:
+        name:
+          - wget
+          - pkg-config
+          - gzip
+          - mariadb-server
+          - apache2
+          - php
+          - libapache2-mod-php
+          - php-mysql
+        state: present
+
+    - name: Download Zabbix repository package
+      get_url:
+        url: https://repo.zabbix.com/zabbix/7.0/debian/pool/main/z/zabbix-release/zabbix-release_latest_7.0+debian12_all.deb
+        dest: /tmp/zabbix-release_latest_7.0+debian12_all.deb
+
+    - name: Install Zabbix repository package
+      apt:
+        deb: /tmp/zabbix-release_latest_7.0+debian12_all.deb
+
+    - name: Update system after adding Zabbix repository
+      apt:
+        update_cache: yes
+
+    - name: Install Zabbix packages
+      apt:
+        name:
+          - zabbix-server-mysql
+          - zabbix-frontend-php
+          - zabbix-apache-conf
+          - zabbix-sql-scripts
+          - zabbix-agent
+        state: present
+
+    - name: Configure Zabbix server
+      lineinfile:
+        path: /etc/zabbix/zabbix_server.conf
+        regexp: "{{ item.regexp }}"
+        line: "{{ item.line }}"
+      loop:
+        - { regexp: '^# DBPassword=', line: "DBPassword={{ db_password }}" }
+        - { regexp: '^# DBHost=', line: "DBHost={{ db_host }}" }
+        - { regexp: '^# DBName=', line: "DBName={{ db_name }}" }
+        - { regexp: '^# DBUser=', line: "DBUser={{ db_user }}" }
+        - { regexp: '^# ListenIP=', line: "ListenIP=0.0.0.0" }
+        - { regexp: '^# AllowRoot=', line: "AllowRoot=1" }
+
+    - name: Restart services
+      systemd:
+        name: "{{ item }}"
+        state: restarted
+        enabled: yes
+      loop:
+        - zabbix-server
+        - zabbix-agent
+        - apache2
+
+    - name: Display completion message
+      debug:
+        msg: "Zabbix Server 7.0 installation completed successfully!"

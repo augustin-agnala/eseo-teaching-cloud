@@ -1,0 +1,162 @@
+---
+- name: Configurer un serveur DNS local pour tpaas.lab.example
+  hosts: localhost
+  become: yes
+  vars:
+    dns_server_ip: "10.20.20.5"
+    domain: "tpaas.lab.example"
+    network: "10.20.0.0/16"
+    external_dns: "203.0.113.2"
+
+  tasks:
+    - name: Mettre à jour les paquets et installer BIND9
+      apt:
+        update_cache: yes
+        name:
+          - bind9
+          - bind9utils
+          - dnsutils
+        state: present
+
+    - name: Sauvegarder les fichiers de configuration originaux
+      copy:
+        src: "{{ item }}"
+        dest: "{{ item }}.backup"
+        remote_src: yes
+      with_items:
+        - /etc/bind/named.conf.options
+        - /etc/bind/named.conf.local
+
+    - name: Configurer les options BIND
+      copy:
+        dest: /etc/bind/named.conf.options
+        content: |
+          options {
+              directory "/var/cache/bind";
+              recursion yes;
+              allow-query { any; };
+              dnssec-validation no;
+              listen-on { any; };
+              listen-on-v6 { any; };
+          };
+
+    - name: Configurer la zone locale
+      copy:
+        dest: /etc/bind/named.conf.local
+        content: |
+          // Zone directe pour notre domaine local
+          zone "{{ domain }}" {
+              type master;
+              file "/etc/bind/zones/db.{{ domain }}";
+              allow-query {
+                  localhost;
+                  {{ network }};
+              };
+          };
+
+    - name: Créer le répertoire pour les fichiers de zone
+      file:
+        path: /etc/bind/zones
+        state: directory
+        owner: bind
+        group: bind
+        mode: '0755'
+
+    - name: Créer le fichier de zone pour le domaine
+      copy:
+        dest: /etc/bind/zones/db.{{ domain }}
+        content: |
+          $TTL    86400
+          @       IN      SOA     ns1.{{ domain }}. admin.{{ domain }}. (
+                              2025042501         ; Serial
+                                 604800         ; Refresh
+                                  86400         ; Retry
+                                2419200         ; Expire
+                                  86400 )       ; Negative Cache TTL
+          ;
+          @       IN      NS      ns1.{{ domain }}.
+          @       IN      A       {{ dns_server_ip }}
+
+          ns1     IN      A       {{ dns_server_ip }}
+
+          ; Serveurs de votre infrastructure
+          dns     IN      A       {{ dns_server_ip }}
+
+          ; Serveurs Web (LAMP)
+          lamp1   IN      A       10.20.0.2
+          lamp2   IN      A       10.20.0.3
+          www     IN      CNAME   lamp1
+
+          ; Base de données
+          mariadb IN      A       10.20.10.5
+          db      IN      CNAME   mariadb
+
+          ; Supervision
+          zabbix  IN      A       10.20.20.7
+          supervision IN  CNAME   zabbix
+
+          ; Firewall et DMZ
+          firewall-ext IN  A      203.0.113.246
+          router-dmz   IN  A      10.20.50.5
+
+    - name: Configurer les permissions des fichiers de zone
+      file:
+        path: /etc/bind/zones
+        owner: bind
+        group: bind
+        mode: '0644'
+        recurse: yes
+
+    - name: Vérifier la configuration BIND
+      command: named-checkconf
+      register: checkconf_result
+      failed_when: checkconf_result.rc != 0
+
+    - name: Vérifier la zone locale
+      command: named-checkzone {{ domain }} /etc/bind/zones/db.{{ domain }}
+      register: checkzone_result
+      failed_when: checkzone_result.rc != 0
+
+    - name: Redémarrer le service BIND
+      systemd:
+        name: bind9
+        state: restarted
+        enabled: yes
+
+    - name: Configurer le resolver local
+      copy:
+        dest: /etc/resolv.conf
+        content: |
+          domain {{ domain }}
+          search {{ domain }}
+          nameserver 127.0.0.1
+          nameserver {{ dns_server_ip }}
+
+    - name: Protéger le fichier resolv.conf contre les modifications
+      command: chattr +i /etc/resolv.conf
+
+    - name: Ajouter des routes statiques
+      command: "ip route add {{ item }}"
+      with_items:
+        - "10.20.0.0/22 via 10.20.20.1"
+        - "10.20.10.0/26 via 10.20.20.1"
+        - "10.20.30.0/27 via 10.20.20.1"
+        - "10.20.40.0/27 via 10.20.20.1"
+        - "10.20.50.0/29 via 10.20.20.1"
+        - "10.20.100.0/29 via 10.20.20.1"
+
+    - name: Tester la résolution DNS
+      command: "{{ item }}"
+      with_items:
+        - "host dns.{{ domain }} localhost"
+        - "host google.com localhost"
+        - "nslookup web.{{ domain }} localhost"
+        - "dig @localhost google.com"
+        - "dig @127.0.0.1 dns.{{ domain }}"
+        - "dig @127.0.0.1 www.{{ domain }}"
+        - "dig @127.0.0.1 supervision.{{ domain }}"
+      register: test_results
+
+    - name: Afficher les résultats des tests
+      debug:
+        var: test_results.stdout_lines

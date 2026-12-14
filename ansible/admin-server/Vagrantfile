@@ -1,0 +1,51 @@
+### Vagrantfile pour le Serveur DNS + Zabbix
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+
+Vagrant.configure("2") do |config|
+    # Configuration commune
+    config.vm.box = "debian/bookworm64"
+  
+    # Serveur DNS
+    config.vm.define "dns-server" do |dns|
+      dns.vm.hostname = "dns-srv"
+      dns.vm.network "private_network", ip: "10.20.20.5"
+      
+      dns.vm.provider :virtualbox do |v|
+        v.name = "dns-server"
+        v.customize ["modifyvm", :id, "--groups", "/S8-projet"]
+        v.customize ["modifyvm", :id, "--cpus", "1"]
+        v.customize ["modifyvm", :id, "--memory", "1024"]
+        v.customize ["modifyvm", :id, "--nicpromisc1", "allow-all"]
+        v.customize ["modifyvm", :id, "--natdnshostresolver1", "off"]
+        v.customize ["modifyvm", :id, "--natdnsproxy1", "off"]
+      end
+      
+      dns.vm.provision "ansible" do |ansible|
+        ansible.playbook = "playbooks/install_dns.yml"
+      end
+    end
+  
+    # Serveur Zabbix
+    config.vm.define "zabbix-server" do |zabbix|
+      zabbix.vm.hostname = "zabbix-server"
+      zabbix.vm.network "private_network", ip: "10.20.20.7"
+      zabbix.vm.network "forwarded_port", guest: 80, host: 8080, auto_correct: true
+      zabbix.vm.network "forwarded_port", guest: 10051, host: 10051, protocol: "tcp"
+      
+      zabbix.vm.provider :virtualbox do |v|
+        v.name = "zabbix-server"
+        v.customize ["modifyvm", :id, "--groups", "/S8-projet"]
+        v.customize ["modifyvm", :id, "--cpus", "2"]
+        v.customize ["modifyvm", :id, "--memory", "2048"]
+        v.customize ["modifyvm", :id, "--ioapic", "on"]
+      end
+      
+      zabbix.vm.provision "ansible" do |ansible|
+        ansible.playbook = "playbooks/install_zabbix.yml"
+      end
+    end
+  
+    
+  end
+  

@@ -1,0 +1,27 @@
+// Création de VM à la demande : du portail à la VM (adressage fictif)
+digraph provisionnement_vm {
+  graph [bgcolor="white", fontname="Inter", fontsize=13, pad=0.3, compound=true, splines=spline];
+  node  [shape=box, style="rounded,filled", fontname="Inter", fontsize=12, color="#334155", fillcolor="#F1F5F9", penwidth=1.1, margin="0.18,0.10"];
+  edge  [color="#475569", penwidth=1.2, arrowsize=0.7, fontname="Inter", fontsize=11, fontcolor="#334155"];
+  graph [rankdir=TB, nodesep=0.4, ranksep=0.5];
+
+  prof   [label="Professeur\nformulaire : nombre de VM, type,\nservices (Apache, PHP, MariaDB, Docker...)"];
+  admin  [label="Administrateur\nvalide la demande"];
+  portal [label="Portail PHP + MariaDB\nécrit vm_config_request_<id>.json", fillcolor="#DCFCE7"];
+  glu    [label="Volume GlusterFS partagé\n(3 nœuds, VLAN Admin)", fillcolor="#FEF3C7"];
+  cron   [label="Serveur Ansible\ncron chaque minute : process_requests.yml", fillcolor="#DCFCE7"];
+  dep    [label="deploy_vm.yml\nlit le JSON, choisit les hôtes,\ngénère le Vagrantfile", fillcolor="#DCFCE7"];
+  host   [label="Hôte VirtualBox (VLAN UsersVms)\nvagrant up", fillcolor="#E0F2FE"];
+  vm     [label="VM étudiante\nmain.yml en local : paquets demandés\n+ agent Zabbix"];
+  hook   [label="API du portail (vm_status_webhook)\nétat de la VM, chemins des clés SSH\nappelant absent des playbooks archivés"];
+  etu    [label="Étudiant\nvoit sa VM et télécharge sa clé"];
+
+  prof -> admin -> portal;
+  portal -> glu [label=" demande JSON"];
+  glu -> cron;
+  cron -> dep -> host -> vm;
+  vm -> hook [style=dashed];
+  hook -> etu;
+  { rank=same; prof; admin; }
+  { rank=same; host; vm; }
+}

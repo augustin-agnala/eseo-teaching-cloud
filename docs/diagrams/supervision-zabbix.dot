@@ -1,0 +1,31 @@
+// Supervision Zabbix (adressage fictif)
+digraph supervision_zabbix {
+  graph [bgcolor="white", fontname="Inter", fontsize=13, pad=0.3, compound=true, splines=spline];
+  node  [shape=box, style="rounded,filled", fontname="Inter", fontsize=12, color="#334155", fillcolor="#F1F5F9", penwidth=1.1, margin="0.18,0.10"];
+  edge  [color="#475569", penwidth=1.2, arrowsize=0.7, fontname="Inter", fontsize=11, fontcolor="#334155"];
+  graph [rankdir=LR, nodesep=0.35, ranksep=0.9];
+
+  subgraph cluster_agents {
+    label="Agent Zabbix (port 10050)"; labelloc=b; color="#94A3B8"; penwidth=0.8; style="rounded"; fontsize=12;
+    srv [label="Serveurs : web, MariaDB,\nDNS, Ansible, GlusterFS"];
+    vms [label="VM étudiantes\nagent posé par Ansible\nà la création"];
+    opn [label="OPNsense", fillcolor="#E0F2FE"];
+  }
+  subgraph cluster_snmp {
+    label="SNMP v2c (UDP 161)"; labelloc=b; color="#94A3B8"; penwidth=0.8; style="rounded"; fontsize=12;
+    rtr [label="Routeur Cisco", fillcolor="#E0F2FE"];
+    sw  [label="Switch Catalyst", fillcolor="#E0F2FE"];
+  }
+
+  zbx [label="Serveur Zabbix 7.0\n10.20.20.7 (VLAN Admin)\ndéclencheurs CPU, RAM, disque,\ndisponibilité, trafic", fillcolor="#DCFCE7"];
+  zdb [label="Base Zabbix\n(sauvegardée)", fillcolor="#FEF3C7"];
+  api [label="Playbook register_zabbix\n(API : hôte, modèle,\ndéclencheurs)"];
+  out [label="Tableaux de bord\nalertes vers Teams"];
+
+  srv -> zbx; vms -> zbx; opn -> zbx;
+  rtr -> zbx; sw -> zbx;
+  api -> zbx [style=dashed];
+  zbx -> zdb [arrowhead=none];
+  zbx -> out;
+  { rank=same; zbx; }
+}

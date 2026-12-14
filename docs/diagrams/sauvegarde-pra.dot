@@ -1,0 +1,26 @@
+// Sauvegarde et reprise d'activité
+digraph sauvegarde_pra {
+  graph [bgcolor="white", fontname="Inter", fontsize=13, pad=0.3, compound=true, splines=spline];
+  node  [shape=box, style="rounded,filled", fontname="Inter", fontsize=12, color="#334155", fillcolor="#F1F5F9", penwidth=1.1, margin="0.18,0.10"];
+  edge  [color="#475569", penwidth=1.2, arrowsize=0.7, fontname="Inter", fontsize=11, fontcolor="#334155"];
+  graph [rankdir=TB, nodesep=0.5, ranksep=0.6];
+
+  subgraph cluster_src {
+    label="Données sauvegardées chaque jour"; labelloc=t; color="#94A3B8"; penwidth=0.8; style="rounded"; fontsize=12;
+    db   [label="Bases MariaDB\n(forge Git, portail, Zabbix)", fillcolor="#FEF3C7"];
+    repo [label="Dépôt du projet\n(code, configurations,\nprocédures)", fillcolor="#FEF3C7"];
+    conf [label="Configurations\nOPNsense (XML), Cisco,\nservices"];
+    { rank=same; db; conf; repo; }
+  }
+
+  local [label="VM de sauvegarde locale\n(VLAN Database)\ndump, gzip, chiffrement openssl\nrotation : 10 versions", fillcolor="#DCFCE7"];
+  drive [label="Google Drive\ncopie hors site via rclone\nrotation : 10 versions", fillcolor="#E0F2FE"];
+  pra   [label="PRA\nRTO 20 min à 5 h selon le scénario\nRPO 24 h au plus", fillcolor="#F1F5F9"];
+
+  db -> local [label=" cron"];
+  conf -> local;
+  local -> drive [label=" rclone copy"];
+  repo -> drive [label=" copie datée"];
+  drive -> pra [label=" restauration", style=dashed];
+  local -> pra [style=dashed];
+}

@@ -1,0 +1,27 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+# Un nœud GlusterFS. Version publiée : un seul Vagrantfile pour les trois nœuds,
+# choisis par GLUSTER_NODE=1, 2 ou 3 (le projet avait trois copies du fichier).
+n = (ENV["GLUSTER_NODE"] || "1").to_i
+
+Vagrant.configure("2") do |config|
+  config.vm.box = "debian/bookworm64"
+  config.vm.hostname = "gluster-node#{n}"
+
+  config.vm.network "public_network", ip: "10.20.20.#{29 + n}", netmask: "255.255.255.192"
+
+  config.vm.provider "virtualbox" do |vb|
+    vb.name = "gluster-node#{n}"
+    vb.memory = "2048"
+    vb.cpus = 2
+
+    # Disque dédié à la brique GlusterFS (200 Go)
+    disk = "./gluster-disk#{n}.vdi"
+    unless File.exist?(disk)
+      vb.customize ['createhd', '--filename', disk, '--size', 204800]
+    end
+    vb.customize ['storageattach', :id, '--storagectl', 'SATA Controller', '--port', 1, '--device', 0, '--type', 'hdd', '--medium', disk]
+  end
+
+  config.vm.provision "shell", path: "setup-gluster.sh"
+end

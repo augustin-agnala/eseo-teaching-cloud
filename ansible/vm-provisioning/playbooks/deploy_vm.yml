@@ -1,0 +1,104 @@
+---
+- name: Charger les données et préparer le déploiement
+  hosts: "{{ request_loader | default('vm-host-1') }}"
+  become: true
+  gather_facts: true
+
+  vars:
+    log_file: "/vagrant/log/ansible/vm_deployment_2.log"
+    request_file: "/var/nfs/request_3.json"
+
+  tasks:
+    - name: Charger les données de la requête JSON
+      set_fact:
+        request_data: "{{ lookup('file', request_file) | from_json }}"
+
+    - name: Extraire les informations clés
+      set_fact:
+        quantity: "{{ request_data.request_details.quantity | int }}"
+        request_id: "{{ request_data.metadata.request_id }}"
+
+    - name: Extraire la quantité en entier
+      set_fact:
+        quantity_int: "{{ quantity | int }}"
+
+    - name: Debug quantity_int type and value
+      debug:
+        msg:
+          - "quantity_int = {{ quantity_int }}"
+          - "type = {{ quantity_int.__class__.__name__ }}"
+
+    - name: Extraire la liste des hôtes cibles en fonction de quantity
+      set_fact:
+        target_hosts: "{{ groups['vm_hosts'][0:quantity_int | int] }}"
+
+    - name: Inclure les hôtes cibles dans un groupe temporaire
+      add_host:
+        name: "{{ item }}"
+        groups: selected_vm_hosts
+      loop: "{{ target_hosts }}"
+
+- name: Déploiement des VMs sur les hôtes sélectionnés
+  hosts: selected_vm_hosts
+  become: true
+  gather_facts: true
+
+  vars:
+    request_data: "{{ hostvars[request_loader | default('vm-host-1')].request_data }}"
+    request_id: "{{ hostvars[request_loader | default('vm-host-1')].request_id }}"
+    vms_dir: "/home/vagrant/vms/request_{{ request_id }}"
+
+  tasks:
+    - name: Créer le répertoire pour les VMs
+      file:
+        path: "{{ vms_dir }}"
+        state: directory
+        mode: '0755'
+        owner: vagrant
+        group: vagrant
+
+    - name: Générer le Vagrantfile pour chaque VM
+      template:
+        src: "/vagrant/templates/Vagrantfile.j2"
+        dest: "{{ vms_dir }}/Vagrantfile"
+        owner: vagrant
+        group: vagrant
+        mode: '0644'
+
+    - name: Copier les playbooks Ansible dans le répertoire de la VM
+      copy:
+        src: "{{ item }}"
+        dest: "{{ vms_dir }}/{{ item | basename }}"
+        owner: vagrant
+        group: vagrant
+        mode: '0644'
+      loop:
+        - "main.yml"
+        - "install_zabbix_agent.yml"
+        - "register_zabbix.yml"
+
+    - name: Lancer les VMs avec Vagrant
+      become_user: vagrant
+      shell: cd {{ vms_dir }} && vagrant up
+      register: vagrant_result
+
+    - name: Récupérer les informations des VMs (IP, etc.)
+      become_user: vagrant
+      shell: cd {{ vms_dir }} && vagrant ssh-config | grep -E 'Host|HostName'
+      register: vm_info
+
+    - name: Nettoyer et extraire les couples hostname / ip de la sortie vagrant ssh-config
+      set_fact:
+        vm_hosts_ips: >-
+          {{
+            vm_info.stdout_lines
+            | batch(2)
+            | map('map', 'split')
+            | map('map', 'items2dict', key_name=0, value_name=1)
+            | map('combine')
+            | list
+          }}
+
+    - name: Debug info VMs parsed
+      debug:
+        var: vm_hosts_ips

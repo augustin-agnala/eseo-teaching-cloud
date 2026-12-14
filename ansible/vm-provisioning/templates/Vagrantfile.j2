@@ -1,0 +1,30 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+
+Vagrant.configure("2") do |config|
+  {% for vm_data in request_data.vms %}
+  config.vm.define "{{ vm_data.name }}" do |vm|
+    vm.vm.box = "{{ request_data.vm_configuration.vagrant_box }}"
+    vm.vm.hostname = "{{ vm_data.name }}"
+
+    # Configuration réseau : IP statique depuis JSON
+    vm.vm.network "public_network", ip: "{{ vm_data.ip_address }}"
+
+    # Ressources allouées à la VM
+    vm.vm.provider "virtualbox" do |vb|
+      vb.memory = {{ request_data.vm_configuration.ram }}
+      vb.cpus = {{ request_data.vm_configuration.cpu }}
+      vb.customize ["modifyvm", :id, "--name", "{{ vm_data.name }}"]
+    end
+
+    # Provisionnement Ansible local
+    vm.vm.provision "ansible_local" do |ansible|
+      ansible.playbook = "main.yml"
+      ansible.become = true
+      ansible.extra_vars = {
+        service_names: {{ request_data.services | map(attribute='name') | list | to_json }}
+      }
+    end
+  end
+  {% endfor %}
+end

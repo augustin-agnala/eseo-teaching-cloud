@@ -1,0 +1,110 @@
+! Configuration du switch du Projet
+
+
+! Accès privilégié et mode d'accès globale
+	enable
+	configure terminal
+	
+! Configuration de base
+	hostname Switch
+	enable secret <a-remplir>
+	service password-encryption
+
+! Attribution d'adresse ip au switch pour la gestion 
+	interface vlan 30
+	ip address 10.20.20.2 255.255.255.192
+        no shutdown 
+	ip default-gateway 10.20.20.1
+
+! Configuration de l'accès SSH
+    ip domain-name lab.example
+    crypto key generate rsa modulus 2048
+    ip ssh version 2
+    ip ssh time-out 60
+    ip ssh authentication-retries 3
+    username admin secret <a-remplir>
+    line vty 0 15
+    transport input ssh
+    login local
+    exit
+
+! Création des VLANs
+	vlan 10
+	name VLAN-Web 
+	vlan 20
+	name VLAN-Database
+	vlan 30
+	name VLAN-Admin
+	vlan 40
+	name VLAN-UsersVms
+	exit
+
+
+! Affectation des ports aux VLANs 
+! Interfaces trunk pour les serveurs physiques multi rôles (VLAN-Web, VLAN-Database, VLAN-Admin)
+
+	interface fastEthernet 0/9
+	description Serveur-Physique-1
+ 	switchport mode trunk
+ 	switchport trunk allowed vlan 10,20,30,40
+ 	spanning-tree portfast trunk  !Accélère l’activation des ports trunk 
+ 	no shutdown
+	exit
+
+	interface fastEthernet 0/5
+	description Serveur-Physique-2
+ 	switchport mode trunk
+ 	switchport trunk allowed vlan 10,20,30,40
+ 	spanning-tree portfast trunk
+ 	no shutdown
+	exit
+
+	interface fastEthernet 0/3
+	description Serveur-Physique-3
+ 	switchport mode trunk
+ 	switchport trunk allowed vlan 10,20,30,40
+ 	spanning-tree portfast trunk
+ 	no shutdown
+	exit
+
+! Ports mono-VLAN pour utilisateurs (VLAN-UsersVms)
+
+	interface fastEthernet 0/1
+ 	description Serveur-Physique-4
+ 	switchport mode access
+ 	switchport access vlan 40
+ 	no shutdown
+	exit
+
+	interface fastEthernet 0/6
+	description PC-Portable-Admin
+ 	switchport mode access
+ 	switchport access vlan 30
+ 	no shutdown
+	exit
+
+	interface fastEthernet 0/11
+ 	description Serveur-Physique-5
+ 	switchport mode access
+ 	switchport access vlan 40
+ 	no shutdown
+	exit
+
+! Configuration du Trunk vers le routeur
+	interface gigabitEthernet 0/1
+	switchport mode trunk
+	switchport trunk allowed vlan 10,20,30,40
+	no shutdown
+	exit
+
+
+! Activer SNMP et tester avec snmpwalk -v2c -c public 10.20.20.2
+	snmp-server community <communaute-snmp> RO
+    	snmp-server location Switch-Projet
+  	snmp-server enable traps
+    	snmp-server host 10.20.20.7 version 2c <communaute-snmp>
+
+! Sauvegarde
+	end
+	write memory
+

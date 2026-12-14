@@ -1,0 +1,48 @@
+// Architecture réseau segmentée (adressage fictif, même découpage que le projet)
+digraph architecture_reseau {
+  graph [bgcolor="white", fontname="Inter", fontsize=13, pad=0.3, compound=true, splines=spline];
+  node  [shape=box, style="rounded,filled", fontname="Inter", fontsize=12, color="#334155", fillcolor="#F1F5F9", penwidth=1.1, margin="0.18,0.10"];
+  edge  [color="#475569", penwidth=1.2, arrowsize=0.7, fontname="Inter", fontsize=11, fontcolor="#334155"];
+  graph [rankdir=TB, nodesep=0.35, ranksep=0.55];
+
+  ecole [label="Réseau de la salle / école\n203.0.113.0/24", fillcolor="#E0F2FE"];
+  opn   [label="OPNsense\nNAT/PAT vers les services publiés\nIDS/IPS Suricata, agent Zabbix", fillcolor="#DCFCE7"];
+  rtr   [label="Routeur Cisco (router-on-a-stick)\nsous-interfaces 802.1Q, DHCP, ACL par VLAN", fillcolor="#E0F2FE"];
+  sw    [label="Switch Catalyst\ntrunks vers les serveurs multi-rôles", fillcolor="#E0F2FE"];
+
+  ecole -> opn [label=" WAN"];
+  opn -> rtr [label=" lien DMZ 10.20.50.0/29"];
+  rtr -> sw [label=" trunk VLAN 10, 20, 30, 40"];
+
+  subgraph cluster_web {
+    label="VLAN 10 Web  10.20.0.0/22"; color="#94A3B8"; penwidth=0.8; style="rounded"; fontsize=12; labelloc=b;
+    web [label="Serveur web\nportail PHP de demande de VM", fillcolor="#DCFCE7"];
+  }
+  subgraph cluster_db {
+    label="VLAN 20 Database  10.20.10.0/26"; color="#94A3B8"; penwidth=0.8; style="rounded"; fontsize=12; labelloc=b;
+    hap [label="HAProxy :3306", fillcolor="#DCFCE7"];
+    gal [label="MariaDB Galera\n3 nœuds", fillcolor="#FEF3C7"];
+    bkp [label="VM de sauvegarde", fillcolor="#FEF3C7"];
+    { rank=same; gal; bkp; }
+  }
+  subgraph cluster_admin {
+    label="VLAN 30 Admin  10.20.20.0/26"; color="#94A3B8"; penwidth=0.8; style="rounded"; fontsize=12; labelloc=b;
+    dns [label="DNS BIND9", fillcolor="#DCFCE7"];
+    zbx [label="Zabbix 7.0", fillcolor="#DCFCE7"];
+    ans [label="Serveur Ansible", fillcolor="#DCFCE7"];
+    glu [label="GlusterFS\n3 nœuds", fillcolor="#FEF3C7"];
+    { rank=same; zbx; dns; }
+    { rank=same; ans; glu; }
+  }
+  subgraph cluster_users {
+    label="VLAN 40 UsersVms  10.20.32.0/22"; color="#94A3B8"; penwidth=0.8; style="rounded"; fontsize=12; labelloc=b;
+    vms [label="VM étudiantes créées à la demande\n(VirtualBox + Vagrant)"];
+  }
+
+  sw -> web [lhead=cluster_web];
+  sw -> hap [lhead=cluster_db];
+  sw -> zbx [lhead=cluster_admin];
+  sw -> vms [lhead=cluster_users];
+  hap -> gal;
+  zbx -> ans [style=invis]; dns -> glu [style=invis];
+}
